@@ -1,0 +1,87 @@
+--- a/experiments/benchmark_analytic_drell_yan.py
++++ b/experiments/benchmark_analytic_drell_yan.py
+@@ -77,15 +77,24 @@
+ 
+ 
+ @torch.no_grad()
+-def audit(target, sample, log_prob, args):
++@torch.no_grad()
++def audit(target, sample, log_prob, args, *, forward=None):
+     epsilon = args.epsilon
+     weights = []
+     full_weights = []
+     for _ in range(args.replicas):
+-        x = sample(args.points)
++        if forward is None:
++            x = sample(args.points)
++        else:
++            x, log_det = forward(args.points)
+         uniform = torch.rand(args.points, dtype=x.dtype, device=x.device) < epsilon
+         x[uniform] = torch.rand(int(uniform.sum()), 2, dtype=x.dtype, device=x.device)
+-        log_q = torch.logaddexp(log_prob(x) + math.log1p(-epsilon),
++        if forward is None:
++            log_flow = log_prob(x)
++        else:
++            log_flow = -log_det
++            log_flow[uniform] = log_prob(x[uniform])
++        log_q = torch.logaddexp(log_flow + math.log1p(-epsilon),
+                                 torch.full_like(x[:, 0], math.log(epsilon)))
+         smooth, residual = target.terms(x)
+         if not torch.isfinite(log_q).all() or not ((x >= 0) & (x < 1)).all():
+@@ -138,14 +147,34 @@
+                    exact_integral=target.exact_integral,
+                    smooth_integral=target.smooth_integral, residual_supremum=target.residual_bound,
+                    residual_l1_bound=target.residual_l1_bound, units="GeV^-2")
++    def synchronize():
++        if device.type == 'cuda':
++            torch.cuda.synchronize(device)
++
++    synchronize()
+     torch.manual_seed(args.seed)
+     start = perf_counter()
+     cnf = train_cnf(target, args.steps, args.batch, device)
++    synchronize()
+     cnf_time = perf_counter() - start
+-    torch.manual_seed(args.seed + 1)
+-    start = perf_counter()
+-    results["cnf"] = audit(target, lambda n: cnf.sample(n, 0), lambda x: cnf.log_prob(x, 0), args)
+-    results["cnf"].update(training_seconds=cnf_time, audit_seconds=perf_counter()-start)
++    cnf.eval()
++
++    def forward(n):
++        z = torch.rand(n, 2, dtype=torch.float64, device=device)
++        return cnf.transport(z, 0)
++
++    for name, fast in (("cnf", None), ("cnf_forward", forward)):
++        torch.manual_seed(args.seed + 1)
++        audit(target, lambda n: cnf.sample(n, 0), lambda x: cnf.log_prob(x, 0), args, forward=fast)
++        synchronize()
++        torch.manual_seed(args.seed + 1)
++        start = perf_counter()
++        results[name] = audit(target, lambda n: cnf.sample(n, 0), lambda x: cnf.log_prob(x, 0), args, forward=fast)
++        synchronize()
++        results[name].update(training_seconds=cnf_time, audit_seconds=perf_counter()-start)
++    for key in ("estimate", "standard_error", "direct_standard_error"):
++        if not math.isclose(results["cnf"][key], results["cnf_forward"][key], rel_tol=1e-7):
++            raise RuntimeError(f"Forward sampling disagrees with original sampling for {key}")
+     if not args.cnf_only:
+         from madnis.integrator import Integrator
+         from madnis.integrator.losses import variance
+@@ -165,12 +194,17 @@
+         integrator.train(args.steps)
+         if calls != args.steps * args.batch:
+             raise RuntimeError(f"MadNIS used {calls} training evaluations")
++        synchronize()
+         madnis_time = perf_counter() - start
+         flow = integrator.flow.eval()
+         torch.manual_seed(args.seed + 2)
++        audit(target, lambda n: flow.sample(n, device=device, dtype=torch.float64), flow.log_prob, args)
++        synchronize()
++        torch.manual_seed(args.seed + 2)
+         start = perf_counter()
+         results["madnis"] = audit(target, lambda n: flow.sample(
+             n, device=device, dtype=torch.float64), flow.log_prob, args)
++        synchronize()
+         results["madnis"].update(training_seconds=madnis_time, audit_seconds=perf_counter()-start)
+     print(json.dumps(results, indent=2, allow_nan=False))
+ 

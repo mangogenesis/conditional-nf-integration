@@ -1,0 +1,23 @@
+{
+  "benchmark": "Fabrice Le Goff's analytic Born Drell–Yan benchmark",
+  "source": "https://github.com/flg/cnf-born-benchmark",
+  "gpu": "NVIDIA L40S",
+  "pytorch": "2.8.0+cu128",
+  "madnis": "1.0.0",
+  "python": "3.9",
+  "madnis_compatibility": "Scratch-only annotation edits for Python 3.9",
+  "seeds": [9073, 9074, 9075],
+  "training_steps": 100,
+  "training_batch_size": 512,
+  "audit_batches": 10,
+  "audit_batch_size": 4096,
+  "epsilon": 0.35,
+  "alpha": 0.05,
+  "exact_integral_gev_minus2": 3.6064236928461175e-7,
+  "aggregation": "Medians across seeds. Each total is the median of per-seed training plus audit time.",
+  "methods": {
+    "original_nf": {"training_s": 5.91605, "audit_s": 0.662043, "total_s": 6.57829, "standard_error": 2.14161e-10, "estimated_variance": 4.58648e-20, "absolute_error": 1.81115e-10},
+    "forward_nf": {"training_s": 5.91605, "audit_s": 0.703238, "total_s": 6.61929, "standard_error": 2.14161e-10, "estimated_variance": 4.58648e-20, "absolute_error": 1.81115e-10},
+    "madnis": {"training_s": 12.3985, "audit_s": 1.08813, "total_s": 13.4268, "standard_error": 2.11969e-10, "estimated_variance": 4.49309e-20, "absolute_error": 2.35587e-10}
+  }
+}
