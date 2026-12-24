@@ -1,5 +1,7 @@
 # Fabrice’s LO Drell–Yan benchmark on BNL
 
+**Timing update.** The table below records the original run. The MadNIS 1.0.0 estimates and standard errors reproduced exactly, while the 12.4 s training median did not. The same-budget rerun took about 0.77 s. See the [CUDA evidence and verification script](optimized-cuda/madnis-1-cuda-evidence.md) and [updated results](optimized-cuda/README.md).
+
 The three-seed run used an NVIDIA L40S, PyTorch 2.8.0+cu128, and MadNIS 1.0.0. The train batch was 512 for 100 steps. Each audit used ten batches of 4,096 points. Both NF paths shared a fit. All three audits used GPU warm-up and synchronized timing.
 
 Apply the patch from the root of Fabrice’s `flg/cnf-born-benchmark` checkout. Use a Python environment supported by MadNIS 1.0.0 with CUDA-enabled PyTorch.
